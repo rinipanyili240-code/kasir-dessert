@@ -203,11 +203,11 @@
     <div class="w-full max-w-md glass-panel rounded-3xl p-7 sm:p-9 shadow-xl border border-slate-100">
       <!-- Logo & Brand -->
       <div class="text-center mb-7">
-        <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-3xl shadow-sm">
+        <div id="login-store-logo" class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-3xl shadow-sm overflow-hidden">
           🍰
         </div>
-        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">SweetBite POS</h1>
-        <p class="text-sm text-slate-500 mt-1">Sistem Kasir & Manajemen Toko Dessert</p>
+        <h1 id="login-store-name" class="text-2xl font-extrabold text-slate-900 tracking-tight">SweetBite POS</h1>
+        <p id="login-store-tagline" class="text-sm text-slate-500 mt-1">Sistem Kasir & Manajemen Toko Dessert</p>
       </div>
 
       <!-- Tab Switcher Role -->
@@ -277,11 +277,11 @@
       <div>
         <!-- Brand Header -->
         <div class="flex items-center gap-3 px-2 py-2 mb-6">
-          <div class="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center text-xl shadow-md shadow-rose-600/20">
+          <div id="sidebar-store-logo" class="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center text-xl shadow-md shadow-rose-600/20 overflow-hidden shrink-0">
             🍰
           </div>
-          <div>
-            <h2 class="font-extrabold text-base text-slate-900 leading-tight">SweetBite</h2>
+          <div class="min-w-0">
+            <h2 id="sidebar-store-name" class="font-extrabold text-base text-slate-900 leading-tight truncate">SweetBite</h2>
             <span class="text-[11px] font-semibold text-rose-600 uppercase tracking-wider">Dessert POS</span>
           </div>
         </div>
@@ -313,7 +313,7 @@
       <!-- Top Mobile / Tablet Header -->
       <header class="glass-panel border-b border-slate-100 px-4 sm:px-6 py-3.5 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
-          <span class="lg:hidden text-xl">🍰</span>
+          <span id="mobile-header-logo" class="lg:hidden w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center text-lg overflow-hidden shrink-0">🍰</span>
           <div>
             <h1 id="page-title" class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">Kasir (POS)</h1>
             <p id="page-subtitle" class="text-xs text-slate-500 hidden sm:block">Pilih menu dessert dan buat pesanan pelanggan</p>
@@ -613,6 +613,68 @@
           </div>
         </section>
 
+        <!-- ==================================================================
+             VIEW 6: PENGATURAN TOKO (LOGO, NAMA TOKO, ALAMAT STRUK)
+             ================================================================== -->
+        <section id="view-settings" class="hidden max-w-2xl space-y-5">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Pengaturan Identitas Toko</h2>
+            <p class="text-xs text-slate-500">Sesuaikan logo, nama toko, dan informasi struk belanja pelanggan</p>
+          </div>
+
+          <form onsubmit="saveStoreSettings(event)" class="glass-panel rounded-3xl p-6 border border-slate-100 space-y-5">
+            <!-- Upload / Input Logo -->
+            <div class="flex flex-col sm:flex-row items-center gap-5 pb-5 border-b border-slate-100">
+              <div id="settings-logo-preview" class="w-20 h-20 rounded-2xl bg-rose-50 border-2 border-dashed border-rose-200 flex items-center justify-center text-4xl overflow-hidden shrink-0">
+                🍰
+              </div>
+              <div class="flex-1 w-full space-y-2 text-center sm:text-left">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Logo Toko</label>
+                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 transition">
+                    <span>Unggah Gambar Logo</span>
+                    <input type="file" id="set-logo-file" accept="image/*" onchange="handleLogoFileUpload(event)" class="hidden" />
+                  </label>
+                  <button type="button" onclick="resetStoreLogo()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition">
+                    Reset Emoji
+                  </button>
+                </div>
+                <input type="text" id="set-logo-url" oninput="previewLogoFromInput()" placeholder="Atau tempel URL gambar / ketik emoji (misal: 🧁)" class="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:border-rose-500" />
+              </div>
+            </div>
+
+            <!-- Nama Toko & Tagline -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1.5">Nama Toko Dessert</label>
+                <input type="text" id="set-store-name" required placeholder="Contoh: SweetBite Dessert House" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold focus:outline-none focus:border-rose-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1.5">Slogan / Subjudul</label>
+                <input type="text" id="set-store-tagline" placeholder="Contoh: Fresh Cake & Artisan Gelato" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-rose-500" />
+              </div>
+            </div>
+
+            <!-- Alamat & Footer Struk -->
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Alamat & Kontak (Tampil di Header Struk)</label>
+              <input type="text" id="set-store-address" placeholder="Jl. Manis Bahagia No. 88 • Telp: 0812-3456-7890" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-rose-500" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Catatan Kaki Struk (Footer)</label>
+              <input type="text" id="set-store-footer" placeholder="Terima kasih atas kunjungan Anda!" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-rose-500" />
+            </div>
+
+            <div class="pt-2 flex justify-end">
+              <button type="submit" id="btn-save-settings" class="px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg shadow-rose-600/20 flex items-center gap-2 transition">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span>Simpan Pengaturan Toko</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
       </div>
     </main>
 
@@ -726,9 +788,9 @@
     <div class="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[90vh]">
       <div id="printable-receipt" class="overflow-y-auto pr-1 text-slate-800">
         <div class="text-center border-b border-dashed border-slate-300 pb-4 mb-4">
-          <div class="text-3xl mb-1">🍰</div>
-          <h4 class="font-extrabold text-base text-slate-900">SWEETBITE DESSERT HOUSE</h4>
-          <p class="text-[11px] text-slate-500">Jl. Manis Bahagia No. 88 • Telp: 0812-3456-7890</p>
+          <div id="rec-store-logo" class="w-12 h-12 mx-auto mb-1.5 flex items-center justify-center text-3xl overflow-hidden rounded-xl">🍰</div>
+          <h4 id="rec-store-name" class="font-extrabold text-base text-slate-900 uppercase">SWEETBITE DESSERT HOUSE</h4>
+          <p id="rec-store-address" class="text-[11px] text-slate-500">Jl. Manis Bahagia No. 88 • Telp: 0812-3456-7890</p>
         </div>
         <div class="text-xs space-y-1 mb-3 pb-3 border-b border-dashed border-slate-300">
           <div class="flex justify-between"><span class="text-slate-500">No. Nota:</span><span class="font-bold" id="rec-nomor">-</span></div>
@@ -745,8 +807,8 @@
           <div class="flex justify-between font-bold text-emerald-700"><span>Kembalian</span><span id="rec-change">Rp 0</span></div>
         </div>
         <div class="text-center mt-5 pt-3 border-t border-dashed border-slate-300">
-          <p class="text-[11px] font-semibold text-slate-600">Terima kasih atas kunjungan Anda!</p>
-          <p class="text-[10px] text-slate-400">Semoga hari Anda semanis dessert kami 💕</p>
+          <p id="rec-store-footer" class="text-[11px] font-semibold text-slate-600">Terima kasih atas kunjungan Anda!</p>
+          <p class="text-[10px] text-slate-400">Powered by SweetBite POS</p>
         </div>
       </div>
 
@@ -807,18 +869,26 @@
     posCategory: 'Semua',
     paymentMethod: 'Tunai',
     cart: [],
+    storeSettings: {
+      id: 'default',
+      nama_toko: 'SweetBite Dessert House',
+      tagline: 'Sistem Kasir & Manajemen Toko Dessert',
+      logo_url: '🍰',
+      alamat: 'Jl. Manis Bahagia No. 88 • Telp: 0812-3456-7890',
+      footer_struk: 'Terima kasih atas kunjungan Anda!'
+    },
     products: IS_PREVIEW ? [
       { id: 'p-1', nama_produk: 'Strawberry Shortcake', kategori: 'Cake', harga: 38000, stok: 15, emoji_icon: '🍰', tersedia: true },
-      { id: 'p-2', nama_produk: 'Matcha Pistachio Gelato', kategori: 'Gelato', harga: 28000, stok: 24, emoji_icon: '🍨', tersedia: true }
+      { id: 'p-2', nama_produk: 'Vanilla Bean Gelato', kategori: 'Gelato', harga: 28000, stok: 24, emoji_icon: '🍨', tersedia: true }
     ] : [],
     kasirUsers: IS_PREVIEW ? [
-      { id: 'k-1', username: 'kasir1', password: '123', nama_lengkap: 'Alya Putri (Demo)', status_aktif: true }
+      { id: 'k-1', username: 'kasir1', password: '123', nama_lengkap: 'Alya Putri', status_aktif: true }
     ] : [],
     transactions: IS_PREVIEW ? [
       {
         id: 'tx-1',
-        nomor_nota: 'INV-20261211-001',
-        kasir_nama: 'Alya Putri (Demo)',
+        nomor_nota: 'INV-20260101-001',
+        kasir_nama: 'Alya Putri',
         subtotal: 66000,
         diskon: 0,
         total_bayar: 66000,
@@ -828,37 +898,80 @@
         created_at: new Date().toISOString(),
         items: [
           { nama_produk: 'Strawberry Shortcake', qty: 1, harga_satuan: 38000, subtotal_item: 38000 },
-          { nama_produk: 'Matcha Pistachio Gelato', qty: 1, harga_satuan: 28000, subtotal_item: 28000 }
+          { nama_produk: 'Vanilla Bean Gelato', qty: 1, harga_satuan: 28000, subtotal_item: 28000 }
         ]
       }
     ] : []
   };
 
   // ==========================================================================
-  // HELPER FORMATTER & TOAST
+  // UTILITY & HELPER FUNCTIONS
   // ==========================================================================
-  const formatRupiah = (num) => {
-    return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
-  };
+  const formatRupiah = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
   const formatDateTime = (isoStr) => {
     const d = new Date(isoStr);
-    return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) +
+      ' ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   };
 
-  window.showToast = (message, type = 'success') => {
+  function showToast(message, type = 'success') {
     const container = document.getElementById('toast-container');
+    if (!container) return;
     const toast = document.createElement('div');
     const bgClass = type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white';
-    toast.className = `${bgClass} px-4 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0`;
-    toast.innerHTML = `<span>${type === 'error' ? '⚠️' : '✨'}</span><span>${message}</span>`;
+    toast.className = `${bgClass} px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 transition-all duration-300 translate-y-0 opacity-100`;
+    toast.innerHTML = `<span>${type === 'error' ? '⚠️' : '✅'}</span><span>${message}</span>`;
     container.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
     setTimeout(() => {
-      toast.classList.add('opacity-0', '-translate-y-2');
+      toast.style.opacity = '0';
       setTimeout(() => toast.remove(), 300);
     }, 3000);
-  };
+  }
+
+  // ==========================================================================
+  // RENDER IDENTITAS TOKO (LOGO & NAMA TOKO DI SELURUH UI & STRUK)
+  // ==========================================================================
+  function renderLogoContent(logoVal, imgClass = 'w-full h-full object-cover') {
+    if (!logoVal) return '🍰';
+    if (logoVal.startsWith('data:image') || logoVal.startsWith('http://') || logoVal.startsWith('https://')) {
+      return `<img src="${logoVal}" alt="Logo Toko" class="${imgClass}" />`;
+    }
+    return logoVal;
+  }
+
+  function applyStoreBranding() {
+    const s = state.storeSettings;
+    const logoHtml = renderLogoContent(s.logo_url);
+
+    // Update halaman login
+    const loginLogo = document.getElementById('login-store-logo');
+    if (loginLogo) loginLogo.innerHTML = logoHtml;
+    const loginName = document.getElementById('login-store-name');
+    if (loginName) loginName.textContent = s.nama_toko;
+    const loginTagline = document.getElementById('login-store-tagline');
+    if (loginTagline) loginTagline.textContent = s.tagline || 'Sistem Kasir & Manajemen Toko Dessert';
+
+    // Update sidebar & mobile header
+    const sidebarLogo = document.getElementById('sidebar-store-logo');
+    if (sidebarLogo) sidebarLogo.innerHTML = logoHtml;
+    const sidebarName = document.getElementById('sidebar-store-name');
+    if (sidebarName) sidebarName.textContent = s.nama_toko;
+    const mobileLogo = document.getElementById('mobile-header-logo');
+    if (mobileLogo) mobileLogo.innerHTML = logoHtml;
+
+    // Update struk digital
+    const recLogo = document.getElementById('rec-store-logo');
+    if (recLogo) recLogo.innerHTML = logoHtml;
+    const recName = document.getElementById('rec-store-name');
+    if (recName) recName.textContent = s.nama_toko;
+    const recAddress = document.getElementById('rec-store-address');
+    if (recAddress) recAddress.textContent = s.alamat || '';
+    const recFooter = document.getElementById('rec-store-footer');
+    if (recFooter) recFooter.textContent = s.footer_struk || 'Terima kasih atas kunjungan Anda!';
+
+    document.title = `${s.nama_toko} — Kasir POS`;
+  }
 
   // ==========================================================================
   // INISIALISASI UI & PENGECEKAN SESI
@@ -871,10 +984,18 @@
     if (IS_PREVIEW) {
       document.getElementById('preview-banner').classList.remove('hidden');
       document.getElementById('preview-quick-login').classList.remove('hidden');
+      applyStoreBranding();
     } else {
       // Pastikan elemen preview benar-benar hilang di mode produksi
       document.getElementById('preview-banner')?.remove();
       document.getElementById('preview-quick-login')?.remove();
+
+      // Muat identitas toko dari Supabase sebelum login agar logo & nama toko tampil di halaman login
+      if (supabase) {
+        const { data: stData } = await supabase.from('store_settings').select('*').limit(1).maybeSingle();
+        if (stData) state.storeSettings = stData;
+      }
+      applyStoreBranding();
 
       // Cek sesi aktif Admin Supabase Auth
       if (supabase) {
@@ -1040,6 +1161,7 @@
 
     if (state.currentUser?.role === 'admin') {
       menus.push({ id: 'kasir-users', label: 'Akun Kasir', icon: 'users', subtitle: 'Kelola akun login staf kasir' });
+      menus.push({ id: 'settings', label: 'Pengaturan Toko', icon: 'settings', subtitle: 'Ubah logo, nama toko, dan detail struk' });
     }
 
     const desktopNav = document.getElementById('desktop-nav-list');
@@ -1069,13 +1191,14 @@
       'products': ['Manajemen Menu Dessert', 'Kelola daftar harga, stok harian, dan ketersediaan'],
       'history': ['Riwayat Transaksi', 'Pantau transaksi penjualan dan cetak struk'],
       'reports': ['Laporan Penjualan', 'Ringkasan pendapatan dan produk terlaris'],
-      'kasir-users': ['Manajemen Akun Kasir', 'Kelola akses login staf kasir']
+      'kasir-users': ['Manajemen Akun Kasir', 'Kelola akses login staf kasir'],
+      'settings': ['Pengaturan Toko', 'Ubah logo, nama toko, dan informasi struk belanja']
     };
 
     document.getElementById('page-title').textContent = titles[viewId][0];
     document.getElementById('page-subtitle').textContent = titles[viewId][1];
 
-    ['pos', 'products', 'history', 'reports', 'kasir-users'].forEach(id => {
+    ['pos', 'products', 'history', 'reports', 'kasir-users', 'settings'].forEach(id => {
       const el = document.getElementById(`view-${id}`);
       if (el) el.classList.toggle('hidden', id !== viewId);
     });
@@ -1099,6 +1222,7 @@
     if (viewId === 'history') renderHistoryTable();
     if (viewId === 'reports') renderReports();
     if (viewId === 'kasir-users') renderKasirUsersTable();
+    if (viewId === 'settings') populateSettingsForm();
   };
 
   // ==========================================================================
@@ -1108,15 +1232,21 @@
     if (IS_PREVIEW || !supabase) return;
 
     try {
-      const [prodRes, txRes, itemsRes] = await Promise.all([
+      const [prodRes, txRes, itemsRes, stRes] = await Promise.all([
         supabase.from('products').select('*').order('created_at', { ascending: false }),
         supabase.from('transactions').select('*').order('created_at', { ascending: false }),
-        supabase.from('transaction_items').select('*')
+        supabase.from('transaction_items').select('*'),
+        supabase.from('store_settings').select('*').limit(1).maybeSingle()
       ]);
 
       if (prodRes.error) throw prodRes.error;
       if (txRes.error) throw txRes.error;
       if (itemsRes.error) throw itemsRes.error;
+
+      if (stRes.data) {
+        state.storeSettings = stRes.data;
+        applyStoreBranding();
+      }
 
       state.products = prodRes.data || [];
       const allItems = itemsRes.data || [];
@@ -1772,6 +1902,108 @@
       showToast('Akun kasir dihapus.');
     } catch (err) {
       showToast('Gagal menghapus akun kasir: ' + err.message, 'error');
+    }
+  };
+
+  // ==========================================================================
+  // MODUL 6: PENGATURAN LOGO & NAMA TOKO (KHUSUS ADMIN)
+  // ==========================================================================
+  window.populateSettingsForm = () => {
+    const s = state.storeSettings;
+    document.getElementById('set-logo-url').value = s.logo_url || '🍰';
+    document.getElementById('set-store-name').value = s.nama_toko || '';
+    document.getElementById('set-store-tagline').value = s.tagline || '';
+    document.getElementById('set-store-address').value = s.alamat || '';
+    document.getElementById('set-store-footer').value = s.footer_struk || '';
+    document.getElementById('settings-logo-preview').innerHTML = renderLogoContent(s.logo_url);
+    lucide.createIcons();
+  };
+
+  window.previewLogoFromInput = () => {
+    const val = document.getElementById('set-logo-url').value.trim() || '🍰';
+    document.getElementById('settings-logo-preview').innerHTML = renderLogoContent(val);
+  };
+
+  window.resetStoreLogo = () => {
+    document.getElementById('set-logo-url').value = '🍰';
+    document.getElementById('set-logo-file').value = '';
+    previewLogoFromInput();
+  };
+
+  window.handleLogoFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Resize & kompres otomatis gambar logo ke max 256x256px agar ringan disimpan & cepat dimuat
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxSize = 256;
+        let w = img.width;
+        let h = img.height;
+        if (w > h && w > maxSize) {
+          h = Math.round((h * maxSize) / w);
+          w = maxSize;
+        } else if (h > maxSize) {
+          w = Math.round((w * maxSize) / h);
+          h = maxSize;
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressedDataUrl = canvas.toDataURL('image/png', 0.85);
+        document.getElementById('set-logo-url').value = compressedDataUrl;
+        previewLogoFromInput();
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.saveStoreSettings = async (e) => {
+    e.preventDefault();
+    const payload = {
+      logo_url: document.getElementById('set-logo-url').value.trim() || '🍰',
+      nama_toko: document.getElementById('set-store-name').value.trim(),
+      tagline: document.getElementById('set-store-tagline').value.trim(),
+      alamat: document.getElementById('set-store-address').value.trim(),
+      footer_struk: document.getElementById('set-store-footer').value.trim()
+    };
+
+    try {
+      const btn = document.getElementById('btn-save-settings');
+      btn.disabled = true;
+
+      if (IS_PREVIEW) {
+        state.storeSettings = { ...state.storeSettings, ...payload };
+      } else {
+        if (state.storeSettings.id && state.storeSettings.id !== 'default') {
+          const { error } = await supabase
+            .from('store_settings')
+            .update(payload)
+            .eq('id', state.storeSettings.id);
+          if (error) throw error;
+        } else {
+          const { data, error } = await supabase
+            .from('store_settings')
+            .insert([payload])
+            .select()
+            .single();
+          if (error) throw error;
+          if (data) state.storeSettings.id = data.id;
+        }
+        state.storeSettings = { ...state.storeSettings, ...payload };
+      }
+
+      btn.disabled = false;
+      applyStoreBranding();
+      showToast('Logo & nama toko berhasil diperbarui!');
+    } catch (err) {
+      document.getElementById('btn-save-settings').disabled = false;
+      showToast('Gagal menyimpan pengaturan toko: ' + err.message, 'error');
     }
   };
 
