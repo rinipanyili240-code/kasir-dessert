@@ -767,6 +767,59 @@
     </div>
   </div>
 
+  <!-- MODAL: EDIT RIWAYAT NOTA -->
+  <div id="modal-edit-tx" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeEditTxModal()"></div>
+    <div class="relative z-10 w-full max-w-md glass-panel rounded-3xl p-6 shadow-2xl border border-white max-h-[90vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Edit Riwayat Nota</h3>
+          <p id="edit-tx-nota-label" class="text-[11px] font-semibold text-rose-600">INV-...</p>
+        </div>
+        <button type="button" onclick="closeEditTxModal()" class="p-1.5 rounded-xl bg-slate-100 text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form onsubmit="saveEditTxForm(event)" class="space-y-3.5">
+        <input type="hidden" id="edit-tx-id" />
+        <div class="space-y-2">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Item Pesanan</p>
+          <div id="edit-tx-items-list" class="space-y-2"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200/70">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Metode Bayar</label>
+            <select id="edit-tx-method" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:border-rose-500">
+              <option value="Tunai">Tunai</option>
+              <option value="QRIS">QRIS</option>
+              <option value="Transfer">Transfer</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Diskon (Rp)</label>
+            <input type="number" id="edit-tx-discount" min="0" value="0" oninput="recalcEditTxTotals()" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold focus:outline-none focus:border-rose-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Uang Diterima (Rp)</label>
+            <input type="number" id="edit-tx-cash" min="0" value="0" oninput="recalcEditTxTotals()" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold focus:outline-none focus:border-rose-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Total Baru</label>
+            <div id="edit-tx-total-preview" class="w-full px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-600">Rp 0</div>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Catatan Pesanan</label>
+          <input type="text" id="edit-tx-note" placeholder="Catatan opsional" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:border-rose-500" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeEditTxModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">Batal</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md transition">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
 <script type="module">
   import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -1613,90 +1666,284 @@
         <td class="px-5 py-3.5">${tx.kasir_nama}</td>
         <td class="px-5 py-3.5"><span class="px-2 py-0.5 rounded-full bg-slate-100 font-bold text-[10px]">${tx.metode_bayar}</span></td>
         <td class="px-5 py-3.5 font-extrabold text-rose-600">${formatRp(tx.total_bayar)}</td>
-        <td class="px-5 py-3.5 text-right"><button onclick='openReceiptModalById("${tx.id}")' class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-[11px]">Lihat Struk</button></td>
+        <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-1">
+          <button onclick='openReceiptModalById("${tx.id}")' class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] transition">Struk</button>
+          <button onclick='openEditTxModal("${tx.id}")' class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] transition">Edit</button>
+          <button onclick='deleteTransaction("${tx.id}")' class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-[11px] transition">Hapus</button>
+        </td>
       </tr>
     `).join('');
   };
 
+  let editingTxItems = [];
+
+  window.openEditTxModal = (id) => {
+    if (blockIfReadOnly()) return;
+    const tx = state.transactions.find(x => x.id === id);
+    if (!tx) return;
+    document.getElementById('edit-tx-id').value = tx.id;
+    document.getElementById('edit-tx-nota-label').textContent = tx.nomor_nota;
+    document.getElementById('edit-tx-method').value = tx.metode_bayar || 'Tunai';
+    document.getElementById('edit-tx-discount').value = Number(tx.diskon || 0);
+    document.getElementById('edit-tx-cash').value = Number(tx.uang_diterima || 0);
+    document.getElementById('edit-tx-note').value = tx.catatan || '';
+    editingTxItems = (tx.items || []).map(it => ({ ...it }));
+    renderEditTxItems();
+    recalcEditTxTotals();
+    document.getElementById('modal-edit-tx').classList.remove('hidden');
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  };
+
+  window.closeEditTxModal = () => {
+    document.getElementById('modal-edit-tx').classList.add('hidden');
+    editingTxItems = [];
+  };
+
+  function renderEditTxItems() {
+    const el = document.getElementById('edit-tx-items-list');
+    if (!el) return;
+    if (editingTxItems.length === 0) {
+      el.innerHTML = `<p class="text-xs text-slate-400 italic">Tidak ada item.</p>`;
+      return;
+    }
+    el.innerHTML = editingTxItems.map((it, idx) => `
+      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+        <div class="min-w-0">
+          <p class="font-bold text-slate-800 truncate">${it.nama_produk}</p>
+          <p class="text-[11px] text-slate-500">${formatRp(it.harga_satuan)}</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="updateEditTxItemQty(${idx}, -1)" class="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold">-</button>
+          <span class="w-6 text-center font-extrabold">${it.qty}</span>
+          <button type="button" onclick="updateEditTxItemQty(${idx}, 1)" class="w-6 h-6 rounded-lg bg-rose-600 text-white font-bold">+</button>
+          <button type="button" onclick="removeEditTxItem(${idx})" class="w-6 h-6 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center ml-0.5"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+        </div>
+      </div>
+    `).join('');
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  window.updateEditTxItemQty = (idx, delta) => {
+    if (!editingTxItems[idx]) return;
+    editingTxItems[idx].qty += delta;
+    if (editingTxItems[idx].qty <= 0) editingTxItems.splice(idx, 1);
+    else editingTxItems[idx].subtotal_item = editingTxItems[idx].qty * Number(editingTxItems[idx].harga_satuan || 0);
+    renderEditTxItems();
+    recalcEditTxTotals();
+  };
+
+  window.removeEditTxItem = (idx) => {
+    editingTxItems.splice(idx, 1);
+    renderEditTxItems();
+    recalcEditTxTotals();
+  };
+
+  window.recalcEditTxTotals = () => {
+    const subtotal = editingTxItems.reduce((s, it) => s + (Number(it.harga_satuan || 0) * Number(it.qty || 0)), 0);
+    const diskon = Math.max(0, Number(document.getElementById('edit-tx-discount')?.value || 0));
+    const total = Math.max(0, subtotal - diskon);
+    document.getElementById('edit-tx-total-preview').textContent = formatRp(total);
+  };
+
+  window.saveEditTxForm = async (e) => {
+    e.preventDefault();
+    if (blockIfReadOnly()) return;
+    const id = document.getElementById('edit-tx-id').value;
+    if (editingTxItems.length === 0) return showToast('Minimal harus ada 1 item pada nota. Gunakan tombol Hapus untuk menghapus nota.', 'error');
+
+    const subtotal = editingTxItems.reduce((s, it) => s + (Number(it.harga_satuan || 0) * Number(it.qty || 0)), 0);
+    const diskon = Math.max(0, Number(document.getElementById('edit-tx-discount').value || 0));
+    const total_bayar = Math.max(0, subtotal - diskon);
+    const metode_bayar = document.getElementById('edit-tx-method').value;
+    const uang_diterima = metode_bayar === 'Tunai' ? Number(document.getElementById('edit-tx-cash').value || 0) : total_bayar;
+    const kembalian = Math.max(0, uang_diterima - total_bayar);
+    const catatan = document.getElementById('edit-tx-note').value.trim();
+
+    const updatedItems = editingTxItems.map(it => ({
+      product_id: it.product_id || null,
+      nama_produk: it.nama_produk,
+      qty: Number(it.qty),
+      harga_satuan: Number(it.harga_satuan),
+      subtotal_item: Number(it.qty) * Number(it.harga_satuan),
+      catatan_item: it.catatan_item || ''
+    }));
+
+    try {
+      if (IS_PREVIEW) {
+        const tx = state.transactions.find(x => x.id === id);
+        if (tx) Object.assign(tx, { subtotal, diskon, total_bayar, uang_diterima, kembalian, metode_bayar, catatan, items: updatedItems });
+      } else {
+        const { error: txErr } = await supabase
+          .from('transactions')
+          .update({ subtotal, diskon, total_bayar, uang_diterima, kembalian, metode_bayar, catatan })
+          .eq('id', id);
+        if (txErr) throw txErr;
+
+        await supabase.from('transaction_items').delete().eq('transaction_id', id);
+        const { error: itErr } = await supabase
+          .from('transaction_items')
+          .insert(updatedItems.map(it => ({ ...it, transaction_id: id })));
+        if (itErr) throw itErr;
+
+        await loadAllData();
+      }
+      closeEditTxModal();
+      renderHistoryTable();
+      renderReports();
+      renderProductsTable();
+      showToast('Riwayat nota berhasil diperbarui.');
+    } catch (err) {
+      showToast('Gagal memperbarui nota: ' + err.message, 'error');
+    }
+  };
+
+  window.deleteTransaction = async (id) => {
+    if (blockIfReadOnly()) return;
+    try {
+      if (IS_PREVIEW) {
+        state.transactions = state.transactions.filter(x => x.id !== id);
+      } else {
+        const { error } = await supabase.from('transactions').delete().eq('id', id);
+        if (error) throw error;
+        await loadAllData();
+      }
+      renderHistoryTable();
+      renderReports();
+      renderProductsTable();
+      showToast('Riwayat nota berhasil dihapus.');
+    } catch (err) {
+      showToast('Gagal menghapus nota: ' + err.message, 'error');
+    }
+  };
+
+  window.deleteKasirUser = async (id) => {
+    if (blockIfReadOnly()) return;
+    try {
+      if (IS_PREVIEW) state.kasirUsers = state.kasirUsers.filter(x => x.id !== id);
+      else {
+        const { error } = await supabase.from('kasir_users').delete().eq('id', id);
+        if (error) throw error;
+        await loadAllData();
+      }
+      renderKasirUsersTable();
+      showToast('Akun kasir dihapus.');
+    } catch (err) {
+      showToast('Gagal menghapus akun kasir: ' + err.message, 'error');
+    }
+  };
+
+  // ==========================================================================
+  // MODAL STRUK DIGITAL, LAPORAN & AKUN KASIR
+  // ==========================================================================
   window.openReceiptModalById = (id) => {
     const tx = state.transactions.find(x => x.id === id);
     if (tx) openReceiptModal(tx);
   };
 
-  function openReceiptModal(tx) {
+  window.openReceiptModal = (tx) => {
+    if (!tx) return;
     const s = state.storeSettings;
-    const logo = renderLogoContent(s.logo_url);
+    const itemsHtml = (tx.items || []).map(it => `
+      <div class="flex justify-between gap-2">
+        <div class="min-w-0">
+          <p class="font-bold text-slate-900">${it.nama_produk}</p>
+          <p class="text-[10px] text-slate-500">${it.qty} x ${formatRp(it.harga_satuan)}${it.catatan_item ? ' • ' + it.catatan_item : ''}</p>
+        </div>
+        <span class="font-bold text-slate-900 shrink-0">${formatRp(it.subtotal_item || (it.qty * it.harga_satuan))}</span>
+      </div>
+    `).join('');
+
     document.getElementById('receipt-content').innerHTML = `
-      <div class="text-center space-y-1 pb-3 border-b border-dashed border-slate-300">
-        <div class="w-20 h-20 mx-auto rounded-2xl overflow-hidden flex items-center justify-center text-3xl bg-slate-100">${logo}</div>
-        <h4 class="font-extrabold text-sm text-slate-900">${s.nama_toko}</h4>
+      <div class="text-center pb-3 border-b border-dashed border-slate-300 space-y-1">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center overflow-hidden text-3xl">${renderLogoContent(s.logo_url)}</div>
+        <h3 class="text-sm font-extrabold text-slate-900">${s.nama_toko || 'SweetBite'}</h3>
         <p class="text-[10px] text-slate-500">${s.alamat || ''}</p>
       </div>
-      <div class="text-[11px] space-y-0.5 pb-2 border-b border-dashed border-slate-300">
+      <div class="py-2 border-b border-dashed border-slate-300 text-[11px] space-y-0.5">
         <div class="flex justify-between"><span>No. Nota</span><span class="font-bold">${tx.nomor_nota}</span></div>
         <div class="flex justify-between"><span>Waktu</span><span>${formatDateTime(tx.created_at)}</span></div>
         <div class="flex justify-between"><span>Kasir</span><span>${tx.kasir_nama}</span></div>
+        <div class="flex justify-between"><span>Metode</span><span class="font-bold">${tx.metode_bayar}</span></div>
       </div>
-      <div class="space-y-1.5 pb-2 border-b border-dashed border-slate-300">
-        ${(tx.items || []).map(it => `
-          <div>
-            <div class="flex justify-between font-bold"><span>${it.nama_produk} x${it.qty}</span><span>${formatRp(it.subtotal_item)}</span></div>
-            ${it.catatan_item ? `<div class="text-[10px] text-slate-500 italic">Catatan: ${it.catatan_item}</div>` : ''}
-          </div>
-        `).join('')}
-        ${tx.catatan ? `<div class="pt-1 text-[10px] text-slate-600"><strong>Catatan Pesanan:</strong> ${tx.catatan}</div>` : ''}
-      </div>
+      <div class="py-2 border-b border-dashed border-slate-300 space-y-1.5">${itemsHtml}</div>
+      ${tx.catatan ? `<div class="text-[10px] text-slate-600 italic border-b border-dashed border-slate-300 pb-2">Catatan: ${tx.catatan}</div>` : ''}
       <div class="space-y-1 text-[11px]">
         <div class="flex justify-between"><span>Subtotal</span><span>${formatRp(tx.subtotal)}</span></div>
-        <div class="flex justify-between"><span>Diskon</span><span>${formatRp(tx.diskon)}</span></div>
-        <div class="flex justify-between text-sm font-extrabold"><span>Total</span><span>${formatRp(tx.total_bayar)}</span></div>
-        <div class="flex justify-between"><span>Bayar (${tx.metode_bayar})</span><span>${formatRp(tx.uang_diterima)}</span></div>
-        <div class="flex justify-between"><span>Kembalian</span><span>${formatRp(tx.kembalian)}</span></div>
+        ${Number(tx.diskon || 0) > 0 ? `<div class="flex justify-between text-rose-600"><span>Diskon</span><span>-${formatRp(tx.diskon)}</span></div>` : ''}
+        <div class="flex justify-between font-extrabold text-sm text-slate-900 pt-1"><span>Total</span><span>${formatRp(tx.total_bayar)}</span></div>
+        ${tx.metode_bayar === 'Tunai' ? `
+          <div class="flex justify-between"><span>Bayar</span><span>${formatRp(tx.uang_diterima)}</span></div>
+          <div class="flex justify-between font-bold text-emerald-700"><span>Kembalian</span><span>${formatRp(tx.kembalian)}</span></div>
+        ` : ''}
       </div>
-      <p class="text-center text-[10px] text-slate-500 pt-2 border-t border-dashed border-slate-300">${s.footer_struk || ''}</p>
+      <p class="text-center text-[10px] text-slate-500 pt-2 border-t border-dashed border-slate-300">${s.footer_struk || 'Terima kasih atas kunjungan Anda!'}</p>
     `;
     document.getElementById('modal-receipt').classList.remove('hidden');
-  }
-  window.closeReceiptModal = () => document.getElementById('modal-receipt').classList.add('hidden');
+  };
 
-  // LAPORAN
-  function renderReports() {
-    const revenue = state.transactions.reduce((s, t) => s + Number(t.total_bayar || 0), 0);
+  window.closeReceiptModal = () => {
+    document.getElementById('modal-receipt').classList.add('hidden');
+  };
+
+  window.renderReports = () => {
+    const totalRevenue = state.transactions.reduce((s, tx) => s + Number(tx.total_bayar || 0), 0);
+    const totalTx = state.transactions.length;
     let totalItems = 0;
-    const map = {};
-    state.transactions.forEach(t => (t.items || []).forEach(it => {
-      totalItems += Number(it.qty || 0);
-      map[it.nama_produk] = (map[it.nama_produk] || 0) + Number(it.qty || 0);
-    }));
-    document.getElementById('report-total-revenue').textContent = formatRp(revenue);
-    document.getElementById('report-total-tx').textContent = state.transactions.length;
-    document.getElementById('report-total-items').textContent = totalItems;
-    const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]);
-    document.getElementById('report-top-products').innerHTML = sorted.length === 0
-      ? `<p class="text-xs text-slate-400">Belum ada data penjualan.</p>`
-      : sorted.map(([name, qty], i) => `
-        <div class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-          <span class="font-bold text-slate-800">${i + 1}. ${name}</span>
-          <span class="font-extrabold text-rose-600">${qty} terjual</span>
-        </div>
-      `).join('');
-  }
+    const productCounts = {};
+    state.transactions.forEach(tx => {
+      (tx.items || []).forEach(it => {
+        const q = Number(it.qty || 0);
+        totalItems += q;
+        productCounts[it.nama_produk] = (productCounts[it.nama_produk] || 0) + q;
+      });
+    });
 
-  // AKUN KASIR
-  function renderKasirUsersTable() {
+    const revEl = document.getElementById('report-total-revenue');
+    const txEl = document.getElementById('report-total-tx');
+    const itemsEl = document.getElementById('report-total-items');
+    if (revEl) revEl.textContent = formatRp(totalRevenue);
+    if (txEl) txEl.textContent = totalTx;
+    if (itemsEl) itemsEl.textContent = totalItems;
+
+    const topEl = document.getElementById('report-top-products');
+    if (!topEl) return;
+    const sorted = Object.entries(productCounts).sort((a, b) => b[1] - a[1]);
+    if (sorted.length === 0) {
+      topEl.innerHTML = `<p class="text-xs text-slate-400">Belum ada data penjualan.</p>`;
+      return;
+    }
+    topEl.innerHTML = sorted.map(([name, qty], idx) => `
+      <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+        <div class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-lg bg-rose-100 text-rose-600 font-extrabold flex items-center justify-center">${idx + 1}</span>
+          <span class="font-bold text-slate-800">${name}</span>
+        </div>
+        <span class="font-extrabold text-rose-600">${qty} terjual</span>
+      </div>
+    `).join('');
+  };
+
+  window.renderKasirUsersTable = () => {
     const tbody = document.getElementById('kasir-users-table-body');
+    if (!tbody) return;
+    if (state.kasirUsers.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-slate-400">Belum ada akun kasir.</td></tr>`;
+      return;
+    }
     tbody.innerHTML = state.kasirUsers.map(k => `
       <tr class="hover:bg-slate-50/70">
-        <td class="px-5 py-3.5 font-extrabold">${k.nama_lengkap}</td>
-        <td class="px-5 py-3.5">${k.username}</td>
-        <td class="px-5 py-3.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${k.status_aktif ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}">${k.status_aktif ? 'Aktif' : 'Nonaktif'}</span></td>
+        <td class="px-5 py-3.5 font-extrabold text-slate-900">${k.nama_lengkap}</td>
+        <td class="px-5 py-3.5 text-slate-600">${k.username}</td>
+        <td class="px-5 py-3.5">
+          <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${k.status_aktif ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}">${k.status_aktif ? 'Aktif' : 'Nonaktif'}</span>
+        </td>
         <td class="px-5 py-3.5 text-right space-x-1">
-          <button onclick="openKasirUserModal('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 font-bold">Edit</button>
-          <button onclick="deleteKasirUser('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 font-bold">Hapus</button>
+          <button onclick="openKasirUserModal('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">Edit</button>
+          <button onclick="deleteKasirUser('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">Hapus</button>
         </td>
       </tr>
     `).join('');
-  }
+  };
 
   window.openKasirUserModal = (id = null) => {
     const k = id ? state.kasirUsers.find(x => x.id === id) : null;
@@ -1708,7 +1955,10 @@
     document.getElementById('ku-active').value = k ? String(k.status_aktif) : 'true';
     document.getElementById('modal-kasir-user').classList.remove('hidden');
   };
-  window.closeKasirUserModal = () => document.getElementById('modal-kasir-user').classList.add('hidden');
+
+  window.closeKasirUserModal = () => {
+    document.getElementById('modal-kasir-user').classList.add('hidden');
+  };
 
   window.saveKasirUserForm = async (e) => {
     e.preventDefault();
@@ -1736,25 +1986,9 @@
       }
       closeKasirUserModal();
       renderKasirUsersTable();
-      showToast('Akun kasir disimpan.');
+      showToast('Akun kasir berhasil disimpan.');
     } catch (err) {
       showToast('Gagal menyimpan akun kasir: ' + err.message, 'error');
-    }
-  };
-
-  window.deleteKasirUser = async (id) => {
-    if (blockIfReadOnly()) return;
-    try {
-      if (IS_PREVIEW) state.kasirUsers = state.kasirUsers.filter(x => x.id !== id);
-      else {
-        const { error } = await supabase.from('kasir_users').delete().eq('id', id);
-        if (error) throw error;
-        await loadAllData();
-      }
-      renderKasirUsersTable();
-      showToast('Akun kasir dihapus.');
-    } catch (err) {
-      showToast('Gagal menghapus akun kasir: ' + err.message, 'error');
     }
   };
 
