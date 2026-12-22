@@ -1945,6 +1945,16 @@
     return lines.join('\n') + (lines.length ? '\n' : '');
   }
 
+  // Rata tengah manual dengan spasi (menghindari bug ESC a 1 pada firmware EPPOS/RPP02)
+  function centerReceiptText(text, width = 30) {
+    const wrapped = wrapReceiptText(text, width - 2).trimEnd();
+    if (!wrapped) return '';
+    return wrapped.split('\n').map(line => {
+      const pad = Math.max(0, Math.floor((width - line.length) / 2));
+      return ' '.repeat(pad) + line;
+    }).join('\n') + '\n';
+  }
+
   function buildEscPosReceipt(tx) {
     const s = state.storeSettings;
     const encoder = new TextEncoder();
@@ -1954,21 +1964,21 @@
 
     // ESC @ (Init printer)
     pushBytes([0x1B, 0x40]);
-    // GS L 0 0 (Reset left margin ke 0 agar tidak geser ke kanan)
+    // GS L 0 0 (Reset left margin ke 0)
     pushBytes([0x1D, 0x4C, 0x00, 0x00]);
     // GS W 128 1 (Lebar area cetak 384 dots = standar penuh 58mm)
     pushBytes([0x1D, 0x57, 0x80, 0x01]);
-    // Align Center
-    pushBytes([0x1B, 0x61, 0x01]);
-    // Bold ON + Nama Toko
+    // Selalu gunakan Align Left (ESC a 0) agar tidak geser ke kanan di printer EPPOS/RPP02
+    pushBytes([0x1B, 0x61, 0x00]);
+
+    // Header rata tengah manual
     pushBytes([0x1B, 0x45, 0x01]);
-    push(wrapReceiptText(s.nama_toko || 'SweetBite', 28));
+    push(centerReceiptText(s.nama_toko || 'SweetBite', 30));
     pushBytes([0x1B, 0x45, 0x00]);
-    if (s.alamat) push(wrapReceiptText(s.alamat, 28));
+    if (s.alamat) push(centerReceiptText(s.alamat, 30));
     push('------------------------------\n');
 
-    // Align Left
-    pushBytes([0x1B, 0x61, 0x00]);
+    // Info Nota
     push(formatReceiptLine('No. Nota', tx.nomor_nota, 30));
     push(formatReceiptLine('Waktu', formatDateTime(tx.created_at), 30));
     push(formatReceiptLine('Kasir', tx.kasir_nama, 30));
@@ -2004,9 +2014,8 @@
     }
 
     push('------------------------------\n');
-    // Align Center Footer
-    pushBytes([0x1B, 0x61, 0x01]);
-    push(wrapReceiptText(s.footer_struk || 'Terima kasih atas kunjungan Anda!', 28));
+    // Footer rata tengah manual
+    push(centerReceiptText(s.footer_struk || 'Terima kasih atas kunjungan Anda!', 30));
     push('\n\n\n\n');
 
     const totalLen = parts.reduce((sum, p) => sum + p.length, 0);
