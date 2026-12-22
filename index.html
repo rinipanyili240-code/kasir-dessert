@@ -385,7 +385,7 @@
                 </div>
                 <div class="flex items-center justify-between gap-2 text-slate-500">
                   <span>Diskon (Rp)</span>
-                  <input type="number" id="cart-discount" min="0" value="0" oninput="updateCartTotals()" class="w-28 text-right px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-800 focus:outline-none focus:border-rose-500" />
+                  <input type="text" inputmode="numeric" id="cart-discount" value="0" oninput="updateCartTotals()" class="w-28 text-right px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-800 focus:outline-none focus:border-rose-500" />
                 </div>
                 <div class="flex justify-between items-center pt-2 border-t border-slate-100">
                   <span class="text-sm font-extrabold text-slate-900">Total Bayar</span>
@@ -405,7 +405,7 @@
               <div id="cash-payment-box" class="grid grid-cols-2 gap-2">
                 <div>
                   <label class="block text-[10px] font-bold text-slate-500 mb-1">Uang Diterima</label>
-                  <input type="number" id="cart-cash-received" min="0" value="0" oninput="updateCartTotals()" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold focus:outline-none focus:border-rose-500" />
+                  <input type="text" inputmode="numeric" id="cart-cash-received" value="0" oninput="updateCartTotals()" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold focus:outline-none focus:border-rose-500" />
                 </div>
                 <div>
                   <label class="block text-[10px] font-bold text-slate-500 mb-1">Kembalian</label>
@@ -888,6 +888,10 @@
 
   // Helper Format
   const formatRp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+  const parseAngka = (val) => {
+    const cleaned = String(val ?? '').replace(/[^0-9]/g, '');
+    return cleaned ? Number(cleaned) : 0;
+  };
   const formatDateTime = (iso) => new Date(iso).toLocaleString('id-ID', {
     day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
   });
@@ -1438,9 +1442,9 @@
 
   window.updateCartTotals = () => {
     const subtotal = state.cart.reduce((s, i) => s + (i.harga * i.qty), 0);
-    const diskon = Math.max(0, Number(document.getElementById('cart-discount')?.value || 0));
+    const diskon = Math.max(0, parseAngka(document.getElementById('cart-discount')?.value));
     const total = Math.max(0, subtotal - diskon);
-    const received = Number(document.getElementById('cart-cash-received')?.value || 0);
+    const received = parseAngka(document.getElementById('cart-cash-received')?.value);
     const change = Math.max(0, received - total);
     document.getElementById('cart-subtotal').textContent = formatRp(subtotal);
     document.getElementById('cart-total').textContent = formatRp(total);
@@ -1451,9 +1455,9 @@
     if (blockIfReadOnly()) return;
     if (state.cart.length === 0) return showToast('Keranjang belanja masih kosong!', 'error');
     const subtotal = state.cart.reduce((s, i) => s + (i.harga * i.qty), 0);
-    const diskon = Math.max(0, Number(document.getElementById('cart-discount').value || 0));
+    const diskon = Math.max(0, parseAngka(document.getElementById('cart-discount').value));
     const total = Math.max(0, subtotal - diskon);
-    const received = state.paymentMethod === 'Tunai' ? Number(document.getElementById('cart-cash-received').value || 0) : total;
+    const received = state.paymentMethod === 'Tunai' ? parseAngka(document.getElementById('cart-cash-received').value) : total;
     if (state.paymentMethod === 'Tunai' && received < total) {
       return showToast('Uang diterima kurang dari total bayar.', 'error');
     }
