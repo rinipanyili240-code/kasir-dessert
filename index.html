@@ -760,9 +760,15 @@
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onclick="closeReceiptModal()"></div>
     <div class="relative z-10 w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl space-y-4">
       <div id="receipt-content" class="text-xs space-y-3"></div>
-      <div class="flex gap-2 pt-2">
-        <button onclick="closeReceiptModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Tutup</button>
-        <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs">Cetak Struk</button>
+      <div class="flex flex-col gap-2 pt-2">
+        <button type="button" onclick="printBluetoothReceipt()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition shadow-md">
+          <i data-lucide="bluetooth" class="w-4 h-4"></i>
+          <span>Cetak Bluetooth (Tanpa RawBT)</span>
+        </button>
+        <div class="flex gap-2">
+          <button onclick="closeReceiptModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Tutup</button>
+          <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs">Cetak Biasa</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1851,6 +1857,10 @@
   // ==========================================================================
   // MODAL STRUK DIGITAL, LAPORAN & AKUN KASIR
   // ==========================================================================
+  let currentReceiptTx = null;
+  let btDevice = null;
+  let btCharacteristic = null;
+
   window.openReceiptModalById = (id) => {
     const tx = state.transactions.find(x => x.id === id);
     if (tx) openReceiptModal(tx);
@@ -1858,6 +1868,7 @@
 
   window.openReceiptModal = (tx) => {
     if (!tx) return;
+    currentReceiptTx = tx;
     const s = state.storeSettings;
     const itemsHtml = (tx.items || []).map(it => `
       <div class="flex justify-between gap-2">
@@ -1895,116 +1906,136 @@
       <p class="text-center text-[10px] text-slate-500 pt-2 border-t border-dashed border-slate-300">${s.footer_struk || 'Terima kasih atas kunjungan Anda!'}</p>
     `;
     document.getElementById('modal-receipt').classList.remove('hidden');
+    if (typeof lucide !== 'undefined') lucide.createIcons();
   };
 
   window.closeReceiptModal = () => {
     document.getElementById('modal-receipt').classList.add('hidden');
   };
 
-  window.renderReports = () => {
-    const totalRevenue = state.transactions.reduce((s, tx) => s + Number(tx.total_bayar || 0), 0);
-    const totalTx = state.transactions.length;
-    let totalItems = 0;
-    const productCounts = {};
-    state.transactions.forEach(tx => {
-      (tx.items || []).forEach(it => {
-        const q = Number(it.qty || 0);
-        totalItems += q;
-        productCounts[it.nama_produk] = (productCounts[it.nama_produk] || 0) + q;
-      });
+  // Helper format baris rata kiri-kanan untuk kertas thermal 58mm (32 karakter)
+  function formatReceiptLine(left, right, width = 32) {
+    const l = String(left || '');
+    const r = String(right || '');
+    const spaces = Math.max(1, width - l.length - r.length);
+    return l + ' '.repeat(spaces) + r + '\n';
+  }
+
+  function buildEscPosReceipt(tx) {
+    const s = state.storeSettings;
+    const encoder = new TextEncoder();
+    const parts = [];
+    const push = (str) => parts.push(encoder.encode(str));
+    const pushBytes = (arr) => parts.push(new Uint8Array(arr));
+
+    // ESC @ (Init printer)
+    pushBytes([0x1B, 0x40]);
+    // Align Center
+    pushBytes([0x1B, 0x61, 0x01]);
+    // Bold ON + Nama Toko
+    pushBytes([0x1B, 0x45, 0x01]);
+    push((s.nama_toko || 'SweetBite') + '\n');
+    pushBytes([0x1B, 0x45, 0x00]);
+    if (s.alamat) push(s.alamat + '\n');
+    push('--------------------------------\n');
+
+    // Align Left
+    pushBytes([0x1B, 0x61, 0x00]);
+    push(formatReceiptLine('No. Nota', tx.nomor_nota));
+    push(formatReceiptLine('Waktu', formatDateTime(tx.created_at)));
+    push(formatReceiptLine('Kasir', tx.kasir_nama));
+    push(formatReceiptLine('Metode', tx.metode_bayar));
+    push('--------------------------------\n');
+
+    // Detail Item
+    (tx.items || []).forEach(it => {
+      push(it.nama_produk + '\n');
+      const qtyLine = `${it.qty} x ${formatRp(it.harga_satuan)}`;
+      const subLine = formatRp(it.subtotal_item || (it.qty * it.harga_satuan));
+      push(formatReceiptLine(qtyLine, subLine));
+      if (it.catatan_item) push('  * ' + it.catatan_item + '\n');
     });
 
-    const revEl = document.getElementById('report-total-revenue');
-    const txEl = document.getElementById('report-total-tx');
-    const itemsEl = document.getElementById('report-total-items');
-    if (revEl) revEl.textContent = formatRp(totalRevenue);
-    if (txEl) txEl.textContent = totalTx;
-    if (itemsEl) itemsEl.textContent = totalItems;
-
-    const topEl = document.getElementById('report-top-products');
-    if (!topEl) return;
-    const sorted = Object.entries(productCounts).sort((a, b) => b[1] - a[1]);
-    if (sorted.length === 0) {
-      topEl.innerHTML = `<p class="text-xs text-slate-400">Belum ada data penjualan.</p>`;
-      return;
+    if (tx.catatan) {
+      push('--------------------------------\n');
+      push('Catatan: ' + tx.catatan + '\n');
     }
-    topEl.innerHTML = sorted.map(([name, qty], idx) => `
-      <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
-        <div class="flex items-center gap-2.5">
-          <span class="w-6 h-6 rounded-lg bg-rose-100 text-rose-600 font-extrabold flex items-center justify-center">${idx + 1}</span>
-          <span class="font-bold text-slate-800">${name}</span>
-        </div>
-        <span class="font-extrabold text-rose-600">${qty} terjual</span>
-      </div>
-    `).join('');
-  };
 
-  window.renderKasirUsersTable = () => {
-    const tbody = document.getElementById('kasir-users-table-body');
-    if (!tbody) return;
-    if (state.kasirUsers.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-slate-400">Belum ada akun kasir.</td></tr>`;
-      return;
+    push('--------------------------------\n');
+    push(formatReceiptLine('Subtotal', formatRp(tx.subtotal)));
+    if (Number(tx.diskon || 0) > 0) {
+      push(formatReceiptLine('Diskon', '-' + formatRp(tx.diskon)));
     }
-    tbody.innerHTML = state.kasirUsers.map(k => `
-      <tr class="hover:bg-slate-50/70">
-        <td class="px-5 py-3.5 font-extrabold text-slate-900">${k.nama_lengkap}</td>
-        <td class="px-5 py-3.5 text-slate-600">${k.username}</td>
-        <td class="px-5 py-3.5">
-          <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${k.status_aktif ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}">${k.status_aktif ? 'Aktif' : 'Nonaktif'}</span>
-        </td>
-        <td class="px-5 py-3.5 text-right space-x-1">
-          <button onclick="openKasirUserModal('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">Edit</button>
-          <button onclick="deleteKasirUser('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">Hapus</button>
-        </td>
-      </tr>
-    `).join('');
-  };
+    pushBytes([0x1B, 0x45, 0x01]);
+    push(formatReceiptLine('TOTAL', formatRp(tx.total_bayar)));
+    pushBytes([0x1B, 0x45, 0x00]);
 
-  window.openKasirUserModal = (id = null) => {
-    const k = id ? state.kasirUsers.find(x => x.id === id) : null;
-    document.getElementById('modal-ku-title').textContent = k ? 'Edit Akun Kasir' : 'Tambah Akun Kasir';
-    document.getElementById('ku-id').value = k ? k.id : '';
-    document.getElementById('ku-fullname').value = k ? k.nama_lengkap : '';
-    document.getElementById('ku-username').value = k ? k.username : '';
-    document.getElementById('ku-password').value = k ? k.password : '';
-    document.getElementById('ku-active').value = k ? String(k.status_aktif) : 'true';
-    document.getElementById('modal-kasir-user').classList.remove('hidden');
-  };
+    if (tx.metode_bayar === 'Tunai') {
+      push(formatReceiptLine('Bayar', formatRp(tx.uang_diterima)));
+      push(formatReceiptLine('Kembalian', formatRp(tx.kembalian)));
+    }
 
-  window.closeKasirUserModal = () => {
-    document.getElementById('modal-kasir-user').classList.add('hidden');
-  };
+    push('--------------------------------\n');
+    // Align Center Footer
+    pushBytes([0x1B, 0x61, 0x01]);
+    push((s.footer_struk || 'Terima kasih atas kunjungan Anda!') + '\n\n\n\n');
 
-  window.saveKasirUserForm = async (e) => {
-    e.preventDefault();
-    if (blockIfReadOnly()) return;
-    const id = document.getElementById('ku-id').value;
-    const payload = {
-      nama_lengkap: document.getElementById('ku-fullname').value.trim(),
-      username: document.getElementById('ku-username').value.trim(),
-      password: document.getElementById('ku-password').value,
-      status_aktif: document.getElementById('ku-active').value === 'true'
-    };
+    const totalLen = parts.reduce((sum, p) => sum + p.length, 0);
+    const merged = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const p of parts) {
+      merged.set(p, offset);
+      offset += p.length;
+    }
+    return merged;
+  }
+
+  window.printBluetoothReceipt = async () => {
+    if (!currentReceiptTx) return;
+    if (!navigator.bluetooth) {
+      return showToast('Browser ini tidak mendukung Web Bluetooth. Gunakan Google Chrome di Android/PC.', 'error');
+    }
     try {
-      if (IS_PREVIEW) {
-        if (id) Object.assign(state.kasirUsers.find(x => x.id === id), payload);
-        else state.kasirUsers.unshift({ id: 'k-' + Date.now(), ...payload });
-      } else {
-        if (id) {
-          const { error } = await supabase.from('kasir_users').update(payload).eq('id', id);
-          if (error) throw error;
-        } else {
-          const { error } = await supabase.from('kasir_users').insert(payload);
-          if (error) throw error;
+      if (!btDevice || !btDevice.gatt?.connected || !btCharacteristic) {
+        const services = [
+          '000018f0-0000-1000-8000-00805f9b34fb',
+          'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+          '49535343-fe7d-4ae5-8fa9-9fafd205e455'
+        ];
+        btDevice = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: services
+        });
+        const server = await btDevice.gatt.connect();
+        let foundChar = null;
+        for (const uuid of services) {
+          try {
+            const service = await server.getPrimaryService(uuid);
+            const chars = await service.getCharacteristics();
+            foundChar = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+            if (foundChar) break;
+          } catch (_) {}
         }
-        await loadAllData();
+        if (!foundChar) {
+          throw new Error('Karakteristik cetak printer Bluetooth tidak ditemukan.');
+        }
+        btCharacteristic = foundChar;
       }
-      closeKasirUserModal();
-      renderKasirUsersTable();
-      showToast('Akun kasir berhasil disimpan.');
+
+      const data = buildEscPosReceipt(currentReceiptTx);
+      const chunkSize = 100;
+      for (let i = 0; i < data.length; i += chunkSize) {
+        const chunk = data.slice(i, i + chunkSize);
+        if (btCharacteristic.properties.writeWithoutResponse) {
+          await btCharacteristic.writeValueWithoutResponse(chunk);
+        } else {
+          await btCharacteristic.writeValue(chunk);
+        }
+      }
+      showToast('Struk berhasil dikirim ke printer Bluetooth!');
     } catch (err) {
-      showToast('Gagal menyimpan akun kasir: ' + err.message, 'error');
+      btCharacteristic = null;
+      showToast('Gagal cetak Bluetooth: ' + err.message, 'error');
     }
   };
 
