@@ -1909,6 +1909,132 @@
     if (typeof lucide !== 'undefined') lucide.createIcons();
   };
 
+  window.closeReceiptModal = () => {
+    document.getElementById('modal-receipt')?.classList.add('hidden');
+  };
+
+  // ==========================================================================
+  // LAPORAN PENJUALAN & RINGKASAN
+  // ==========================================================================
+  window.renderReports = () => {
+    const txs = state.transactions || [];
+    const totalRevenue = txs.reduce((sum, tx) => sum + Number(tx.total_bayar || 0), 0);
+    const totalTx = txs.length;
+    let totalItems = 0;
+    const productMap = {};
+
+    txs.forEach(tx => {
+      (tx.items || []).forEach(it => {
+        const qty = Number(it.qty || 0);
+        totalItems += qty;
+        const name = it.nama_produk || 'Produk';
+        productMap[name] = (productMap[name] || 0) + qty;
+      });
+    });
+
+    const revEl = document.getElementById('report-total-revenue');
+    const txEl = document.getElementById('report-total-tx');
+    const itemsEl = document.getElementById('report-total-items');
+    if (revEl) revEl.textContent = formatRp(totalRevenue);
+    if (txEl) txEl.textContent = totalTx.toLocaleString('id-ID');
+    if (itemsEl) itemsEl.textContent = totalItems.toLocaleString('id-ID');
+
+    const topEl = document.getElementById('report-top-products');
+    if (!topEl) return;
+    const sorted = Object.entries(productMap).sort((a, b) => b[1] - a[1]);
+    if (sorted.length === 0) {
+      topEl.innerHTML = `<p class="text-xs text-slate-400">Belum ada data penjualan.</p>`;
+      return;
+    }
+    const maxQty = sorted[0][1] || 1;
+    topEl.innerHTML = sorted.map(([name, qty], idx) => {
+      const pct = Math.max(6, Math.round((qty / maxQty) * 100));
+      return `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-800">${idx + 1}. ${name}</span>
+            <span class="font-extrabold text-rose-600">${qty} terjual</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+            <div class="h-full rounded-full bg-rose-500" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  };
+
+  // ==========================================================================
+  // MANAJEMEN AKUN KASIR
+  // ==========================================================================
+  window.renderKasirUsersTable = () => {
+    const tbody = document.getElementById('kasir-users-table-body');
+    if (!tbody) return;
+    if (!state.kasirUsers || state.kasirUsers.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-slate-400">Belum ada akun kasir.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = state.kasirUsers.map(k => `
+      <tr class="hover:bg-slate-50/70">
+        <td class="px-5 py-3.5 font-extrabold text-slate-900">${k.nama_lengkap}</td>
+        <td class="px-5 py-3.5 text-slate-600">${k.username}</td>
+        <td class="px-5 py-3.5">
+          <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${k.status_aktif ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}">${k.status_aktif ? 'Aktif' : 'Nonaktif'}</span>
+        </td>
+        <td class="px-5 py-3.5 text-right space-x-1">
+          <button onclick="openKasirUserModal('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">Edit</button>
+          <button onclick="deleteKasirUser('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">Hapus</button>
+        </td>
+      </tr>
+    `).join('');
+  };
+
+  window.openKasirUserModal = (id = null) => {
+    const k = id ? state.kasirUsers.find(x => x.id === id) : null;
+    document.getElementById('modal-ku-title').textContent = k ? 'Edit Akun Kasir' : 'Tambah Akun Kasir';
+    document.getElementById('ku-id').value = k ? k.id : '';
+    document.getElementById('ku-fullname').value = k ? k.nama_lengkap : '';
+    document.getElementById('ku-username').value = k ? k.username : '';
+    document.getElementById('ku-password').value = k ? k.password : '';
+    document.getElementById('ku-active').value = k ? String(k.status_aktif) : 'true';
+    document.getElementById('modal-kasir-user').classList.remove('hidden');
+  };
+
+  window.closeKasirUserModal = () => {
+    document.getElementById('modal-kasir-user')?.classList.add('hidden');
+  };
+
+  window.saveKasirUserForm = async (e) => {
+    e.preventDefault();
+    if (blockIfReadOnly()) return;
+    const id = document.getElementById('ku-id').value;
+    const payload = {
+      nama_lengkap: document.getElementById('ku-fullname').value.trim(),
+      username: document.getElementById('ku-username').value.trim(),
+      password: document.getElementById('ku-password').value,
+      status_aktif: document.getElementById('ku-active').value === 'true'
+    };
+    try {
+      if (IS_PREVIEW) {
+        if (id) Object.assign(state.kasirUsers.find(x => x.id === id), payload);
+        else state.kasirUsers.unshift({ id: 'k-' + Date.now(), ...payload });
+      } else {
+        if (id) {
+          const { error } = await supabase.from('kasir_users').update(payload).eq('id', id);
+          if (error) throw error;
+        } else {
+          const { error } = await supabase.from('kasir_users').insert(payload);
+          if (error) throw error;
+        }
+        await loadAllData();
+      }
+      closeKasirUserModal();
+      renderKasirUsersTable();
+      showToast('Akun kasir berhasil disimpan.');
+    } catch (err) {
+      showToast('Gagal menyimpan akun kasir: ' + err.message, 'error');
+    }
+  };
+
   // Helper format baris rata kiri-kanan untuk kertas thermal 58mm (30 karakter agar aman di EPPOS/RPP02)
   function formatReceiptLine(left, right, width = 30) {
     const l = String(left || '');
