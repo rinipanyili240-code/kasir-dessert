@@ -1921,11 +1921,39 @@
     return l + ' '.repeat(spaces) + r + '\n';
   }
 
+  // Bersihkan karakter non-ASCII (seperti '•') agar tidak jadi simbol aneh di printer thermal
+  function sanitizeEscPosText(str) {
+    return String(str || '')
+      .replace(/•/g, '-')
+      .replace(/–|—/g, '-')
+      .replace(/[^\x20-\x7E\n]/g, '');
+  }
+
+  // Otomatis pindah baris (word-wrap) sesuai lebar kertas 58mm (32 karakter)
+  function wrapReceiptText(text, width = 32) {
+    const clean = sanitizeEscPosText(text);
+    const words = clean.split(/\s+/).filter(Boolean);
+    const lines = [];
+    let current = '';
+    for (const word of words) {
+      if (!current) {
+        current = word;
+      } else if ((current + ' ' + word).length <= width) {
+        current += ' ' + word;
+      } else {
+        lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+    return lines.join('\n') + (lines.length ? '\n' : '');
+  }
+
   function buildEscPosReceipt(tx) {
     const s = state.storeSettings;
     const encoder = new TextEncoder();
     const parts = [];
-    const push = (str) => parts.push(encoder.encode(str));
+    const push = (str) => parts.push(encoder.encode(sanitizeEscPosText(str)));
     const pushBytes = (arr) => parts.push(new Uint8Array(arr));
 
     // ESC @ (Init printer)
@@ -1934,9 +1962,9 @@
     pushBytes([0x1B, 0x61, 0x01]);
     // Bold ON + Nama Toko
     pushBytes([0x1B, 0x45, 0x01]);
-    push((s.nama_toko || 'SweetBite') + '\n');
+    push(wrapReceiptText(s.nama_toko || 'SweetBite', 32));
     pushBytes([0x1B, 0x45, 0x00]);
-    if (s.alamat) push(s.alamat + '\n');
+    if (s.alamat) push(wrapReceiptText(s.alamat, 32));
     push('--------------------------------\n');
 
     // Align Left
@@ -1949,16 +1977,16 @@
 
     // Detail Item
     (tx.items || []).forEach(it => {
-      push(it.nama_produk + '\n');
+      push(wrapReceiptText(it.nama_produk, 32));
       const qtyLine = `${it.qty} x ${formatRp(it.harga_satuan)}`;
       const subLine = formatRp(it.subtotal_item || (it.qty * it.harga_satuan));
       push(formatReceiptLine(qtyLine, subLine));
-      if (it.catatan_item) push('  * ' + it.catatan_item + '\n');
+      if (it.catatan_item) push(wrapReceiptText('  * ' + it.catatan_item, 32));
     });
 
     if (tx.catatan) {
       push('--------------------------------\n');
-      push('Catatan: ' + tx.catatan + '\n');
+      push(wrapReceiptText('Catatan: ' + tx.catatan, 32));
     }
 
     push('--------------------------------\n');
@@ -1978,7 +2006,8 @@
     push('--------------------------------\n');
     // Align Center Footer
     pushBytes([0x1B, 0x61, 0x01]);
-    push((s.footer_struk || 'Terima kasih atas kunjungan Anda!') + '\n\n\n\n');
+    push(wrapReceiptText(s.footer_struk || 'Terima kasih atas kunjungan Anda!', 32));
+    push('\n\n\n\n');
 
     const totalLen = parts.reduce((sum, p) => sum + p.length, 0);
     const merged = new Uint8Array(totalLen);
@@ -2023,7 +2052,7 @@
       }
 
       const data = buildEscPosReceipt(currentReceiptTx);
-      const chunkSize = 100;
+      const chunkSize = 20;
       for (let i = 0; i < data.length; i += chunkSize) {
         const chunk = data.slice(i, i + chunkSize);
         if (btCharacteristic.properties.writeWithoutResponse) {
@@ -2031,6 +2060,7 @@
         } else {
           await btCharacteristic.writeValue(chunk);
         }
+        await new Promise(resolve => setTimeout(resolve, 15));
       }
       showToast('Struk berhasil dikirim ke printer Bluetooth!');
     } catch (err) {
