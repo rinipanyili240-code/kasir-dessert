@@ -1909,12 +1909,8 @@
     if (typeof lucide !== 'undefined') lucide.createIcons();
   };
 
-  window.closeReceiptModal = () => {
-    document.getElementById('modal-receipt').classList.add('hidden');
-  };
-
-  // Helper format baris rata kiri-kanan untuk kertas thermal 58mm (32 karakter)
-  function formatReceiptLine(left, right, width = 32) {
+  // Helper format baris rata kiri-kanan untuk kertas thermal 58mm (30 karakter agar aman di EPPOS/RPP02)
+  function formatReceiptLine(left, right, width = 30) {
     const l = String(left || '');
     const r = String(right || '');
     const spaces = Math.max(1, width - l.length - r.length);
@@ -1929,8 +1925,8 @@
       .replace(/[^\x20-\x7E\n]/g, '');
   }
 
-  // Otomatis pindah baris (word-wrap) sesuai lebar kertas 58mm (32 karakter)
-  function wrapReceiptText(text, width = 32) {
+  // Otomatis pindah baris (word-wrap) sesuai lebar aman kertas 58mm (28 karakter)
+  function wrapReceiptText(text, width = 28) {
     const clean = sanitizeEscPosText(text);
     const words = clean.split(/\s+/).filter(Boolean);
     const lines = [];
@@ -1958,55 +1954,59 @@
 
     // ESC @ (Init printer)
     pushBytes([0x1B, 0x40]);
+    // GS L 0 0 (Reset left margin ke 0 agar tidak geser ke kanan)
+    pushBytes([0x1D, 0x4C, 0x00, 0x00]);
+    // GS W 128 1 (Lebar area cetak 384 dots = standar penuh 58mm)
+    pushBytes([0x1D, 0x57, 0x80, 0x01]);
     // Align Center
     pushBytes([0x1B, 0x61, 0x01]);
     // Bold ON + Nama Toko
     pushBytes([0x1B, 0x45, 0x01]);
-    push(wrapReceiptText(s.nama_toko || 'SweetBite', 32));
+    push(wrapReceiptText(s.nama_toko || 'SweetBite', 28));
     pushBytes([0x1B, 0x45, 0x00]);
-    if (s.alamat) push(wrapReceiptText(s.alamat, 32));
-    push('--------------------------------\n');
+    if (s.alamat) push(wrapReceiptText(s.alamat, 28));
+    push('------------------------------\n');
 
     // Align Left
     pushBytes([0x1B, 0x61, 0x00]);
-    push(formatReceiptLine('No. Nota', tx.nomor_nota));
-    push(formatReceiptLine('Waktu', formatDateTime(tx.created_at)));
-    push(formatReceiptLine('Kasir', tx.kasir_nama));
-    push(formatReceiptLine('Metode', tx.metode_bayar));
-    push('--------------------------------\n');
+    push(formatReceiptLine('No. Nota', tx.nomor_nota, 30));
+    push(formatReceiptLine('Waktu', formatDateTime(tx.created_at), 30));
+    push(formatReceiptLine('Kasir', tx.kasir_nama, 30));
+    push(formatReceiptLine('Metode', tx.metode_bayar, 30));
+    push('------------------------------\n');
 
     // Detail Item
     (tx.items || []).forEach(it => {
-      push(wrapReceiptText(it.nama_produk, 32));
+      push(wrapReceiptText(it.nama_produk, 28));
       const qtyLine = `${it.qty} x ${formatRp(it.harga_satuan)}`;
       const subLine = formatRp(it.subtotal_item || (it.qty * it.harga_satuan));
-      push(formatReceiptLine(qtyLine, subLine));
-      if (it.catatan_item) push(wrapReceiptText('  * ' + it.catatan_item, 32));
+      push(formatReceiptLine(qtyLine, subLine, 30));
+      if (it.catatan_item) push(wrapReceiptText('  * ' + it.catatan_item, 28));
     });
 
     if (tx.catatan) {
-      push('--------------------------------\n');
-      push(wrapReceiptText('Catatan: ' + tx.catatan, 32));
+      push('------------------------------\n');
+      push(wrapReceiptText('Catatan: ' + tx.catatan, 28));
     }
 
-    push('--------------------------------\n');
-    push(formatReceiptLine('Subtotal', formatRp(tx.subtotal)));
+    push('------------------------------\n');
+    push(formatReceiptLine('Subtotal', formatRp(tx.subtotal), 30));
     if (Number(tx.diskon || 0) > 0) {
-      push(formatReceiptLine('Diskon', '-' + formatRp(tx.diskon)));
+      push(formatReceiptLine('Diskon', '-' + formatRp(tx.diskon), 30));
     }
     pushBytes([0x1B, 0x45, 0x01]);
-    push(formatReceiptLine('TOTAL', formatRp(tx.total_bayar)));
+    push(formatReceiptLine('TOTAL', formatRp(tx.total_bayar), 30));
     pushBytes([0x1B, 0x45, 0x00]);
 
     if (tx.metode_bayar === 'Tunai') {
-      push(formatReceiptLine('Bayar', formatRp(tx.uang_diterima)));
-      push(formatReceiptLine('Kembalian', formatRp(tx.kembalian)));
+      push(formatReceiptLine('Bayar', formatRp(tx.uang_diterima), 30));
+      push(formatReceiptLine('Kembalian', formatRp(tx.kembalian), 30));
     }
 
-    push('--------------------------------\n');
+    push('------------------------------\n');
     // Align Center Footer
     pushBytes([0x1B, 0x61, 0x01]);
-    push(wrapReceiptText(s.footer_struk || 'Terima kasih atas kunjungan Anda!', 32));
+    push(wrapReceiptText(s.footer_struk || 'Terima kasih atas kunjungan Anda!', 28));
     push('\n\n\n\n');
 
     const totalLen = parts.reduce((sum, p) => sum + p.length, 0);
