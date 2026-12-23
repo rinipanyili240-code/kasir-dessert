@@ -510,12 +510,28 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="text-lg font-extrabold text-slate-900">Laporan & Ringkasan Penjualan</h2>
-              <p class="text-xs text-slate-500">Analisis performa omzet, jumlah pesanan, dan produk terlaris</p>
+              <p class="text-xs text-slate-500">Analisis performa omzet per hari, per bulan, per tahun, dan produk terlaris</p>
             </div>
             <button type="button" onclick="exportReportsCSV()" class="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-2 self-start sm:self-auto transition">
               <i data-lucide="download" class="w-4 h-4"></i>
               <span>Backup Laporan</span>
             </button>
+          </div>
+
+          <!-- Filter Periode Laporan -->
+          <div class="glass-panel rounded-2xl p-3.5 border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5" id="report-period-tabs">
+              <button type="button" data-period="all" onclick="setReportPeriod('all')" class="report-period-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white shadow transition">Semua</button>
+              <button type="button" data-period="day" onclick="setReportPeriod('day')" class="report-period-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Per Hari</button>
+              <button type="button" data-period="month" onclick="setReportPeriod('month')" class="report-period-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Per Bulan</button>
+              <button type="button" data-period="year" onclick="setReportPeriod('year')" class="report-period-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Per Tahun</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="date" id="report-filter-date" onchange="renderReports()" class="hidden px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:border-rose-500" />
+              <input type="month" id="report-filter-month" onchange="renderReports()" class="hidden px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:border-rose-500" />
+              <select id="report-filter-year" onchange="renderReports()" class="hidden px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:border-rose-500"></select>
+              <span id="report-period-label" class="text-[11px] font-bold text-slate-500">Semua waktu</span>
+            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -640,6 +656,20 @@
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">Alamat & Kontak (Tampil di Header Struk)</label>
               <input type="text" id="set-store-address" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-rose-500" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <div class="sm:col-span-2">
+                <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Edit Info Kontak Struk (Header Atas)</p>
+                <p class="text-[10px] text-slate-400">Otomatis tampil di bawah logo dan nama toko pada struk digital &amp; cetak Bluetooth</p>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Instagram (IG)</label>
+                <input type="text" id="set-store-ig" placeholder="Contoh: ummugumaisha" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-rose-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Nomor WhatsApp (WA)</label>
+                <input type="text" id="set-store-wa" placeholder="Contoh: 0813 4677 7163" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-rose-500" />
+              </div>
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">Catatan Kaki Struk (Footer)</label>
@@ -1860,6 +1890,29 @@
   let currentReceiptTx = null;
   let btDevice = null;
   let btCharacteristic = null;
+  let reportPeriod = 'all';
+
+  // Helper untuk membaca/menyimpan IG & WA dari pengaturan toko (tetap kompatibel dengan kolom 'alamat' Supabase)
+  function getReceiptContactLine() {
+    const s = state.storeSettings || {};
+    const ig = (s.ig || '').trim();
+    const wa = (s.wa || '').trim();
+    const parts = [];
+    if (ig) parts.push(`IG: ${ig}`);
+    if (wa) parts.push(`WA: ${wa}`);
+    if (parts.length > 0) return parts.join(' - ');
+    return (s.alamat || '').trim();
+  }
+
+  function parseReceiptContactFromAddress(alamatStr) {
+    const str = String(alamatStr || '');
+    const igMatch = str.match(/IG\s*:\s*([^•\-|]+)/i);
+    const waMatch = str.match(/(?:WA|Telp)\s*:\s*([^•\-|]+)/i);
+    return {
+      ig: igMatch ? igMatch[1].trim() : '',
+      wa: waMatch ? waMatch[1].trim() : ''
+    };
+  }
 
   window.openReceiptModalById = (id) => {
     const tx = state.transactions.find(x => x.id === id);
@@ -1870,6 +1923,7 @@
     if (!tx) return;
     currentReceiptTx = tx;
     const s = state.storeSettings;
+    const contactLine = getReceiptContactLine();
     const itemsHtml = (tx.items || []).map(it => `
       <div class="flex justify-between gap-2">
         <div class="min-w-0">
@@ -1884,7 +1938,7 @@
       <div class="text-center pb-3 border-b border-dashed border-slate-300 space-y-1">
         <div class="w-16 h-16 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center overflow-hidden text-3xl">${renderLogoContent(s.logo_url)}</div>
         <h3 class="text-sm font-extrabold text-slate-900">${s.nama_toko || 'SweetBite'}</h3>
-        <p class="text-[10px] text-slate-500">${s.alamat || ''}</p>
+        ${contactLine ? `<p class="text-[10px] text-slate-500">${contactLine}</p>` : ''}
       </div>
       <div class="py-2 border-b border-dashed border-slate-300 text-[11px] space-y-0.5">
         <div class="flex justify-between"><span>No. Nota</span><span class="font-bold">${tx.nomor_nota}</span></div>
@@ -1914,10 +1968,84 @@
   };
 
   // ==========================================================================
-  // LAPORAN PENJUALAN & RINGKASAN
+  // LAPORAN PENJUALAN & RINGKASAN (HARIAN, BULANAN, TAHUNAN)
   // ==========================================================================
-  window.renderReports = () => {
+  function getFilteredReportTransactions() {
     const txs = state.transactions || [];
+    if (reportPeriod === 'day') {
+      const target = document.getElementById('report-filter-date')?.value || '';
+      if (!target) return txs;
+      return txs.filter(tx => (tx.created_at || '').slice(0, 10) === target);
+    }
+    if (reportPeriod === 'month') {
+      const target = document.getElementById('report-filter-month')?.value || '';
+      if (!target) return txs;
+      return txs.filter(tx => (tx.created_at || '').slice(0, 7) === target);
+    }
+    if (reportPeriod === 'year') {
+      const target = document.getElementById('report-filter-year')?.value || '';
+      if (!target) return txs;
+      return txs.filter(tx => (tx.created_at || '').slice(0, 4) === target);
+    }
+    return txs;
+  }
+
+  function ensureReportFilterDefaults() {
+    const now = new Date();
+    const dateInput = document.getElementById('report-filter-date');
+    const monthInput = document.getElementById('report-filter-month');
+    const yearSelect = document.getElementById('report-filter-year');
+
+    if (dateInput && !dateInput.value) dateInput.value = now.toISOString().slice(0, 10);
+    if (monthInput && !monthInput.value) monthInput.value = now.toISOString().slice(0, 7);
+    if (yearSelect) {
+      const years = new Set([String(now.getFullYear())]);
+      (state.transactions || []).forEach(tx => {
+        if (tx.created_at) years.add(tx.created_at.slice(0, 4));
+      });
+      const currentVal = yearSelect.value || String(now.getFullYear());
+      yearSelect.innerHTML = Array.from(years).sort().reverse().map(y => `<option value="${y}">${y}</option>`).join('');
+      yearSelect.value = years.has(currentVal) ? currentVal : String(now.getFullYear());
+    }
+  }
+
+  window.setReportPeriod = (period) => {
+    reportPeriod = period;
+    ensureReportFilterDefaults();
+
+    document.querySelectorAll('.report-period-btn').forEach(btn => {
+      const active = btn.dataset.period === period;
+      btn.className = active
+        ? 'report-period-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white shadow transition'
+        : 'report-period-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+    });
+
+    document.getElementById('report-filter-date')?.classList.toggle('hidden', period !== 'day');
+    document.getElementById('report-filter-month')?.classList.toggle('hidden', period !== 'month');
+    document.getElementById('report-filter-year')?.classList.toggle('hidden', period !== 'year');
+
+    renderReports();
+  };
+
+  window.renderReports = () => {
+    ensureReportFilterDefaults();
+    const txs = getFilteredReportTransactions();
+    const labelEl = document.getElementById('report-period-label');
+    if (labelEl) {
+      if (reportPeriod === 'day') {
+        const d = document.getElementById('report-filter-date')?.value;
+        labelEl.textContent = d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Harian';
+      } else if (reportPeriod === 'month') {
+        const m = document.getElementById('report-filter-month')?.value;
+        labelEl.textContent = m ? new Date(m + '-01T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) : 'Bulanan';
+      } else if (reportPeriod === 'year') {
+        const y = document.getElementById('report-filter-year')?.value;
+        labelEl.textContent = y ? `Tahun ${y}` : 'Tahunan';
+      } else {
+        labelEl.textContent = 'Semua waktu';
+      }
+    }
+
     const totalRevenue = txs.reduce((sum, tx) => sum + Number(tx.total_bayar || 0), 0);
     const totalTx = txs.length;
     let totalItems = 0;
@@ -1943,7 +2071,7 @@
     if (!topEl) return;
     const sorted = Object.entries(productMap).sort((a, b) => b[1] - a[1]);
     if (sorted.length === 0) {
-      topEl.innerHTML = `<p class="text-xs text-slate-400">Belum ada data penjualan.</p>`;
+      topEl.innerHTML = `<p class="text-xs text-slate-400">Belum ada data penjualan pada periode ini.</p>`;
       return;
     }
     const maxQty = sorted[0][1] || 1;
@@ -2081,7 +2209,78 @@
     }).join('\n') + '\n';
   }
 
-  function buildEscPosReceipt(tx) {
+  // Konversi gambar logo menjadi perintah bitmap raster ESC/POS (GS v 0)
+  // Otomatis diposisikan di tengah kertas thermal 58mm (lebar 384 dots / 48 bytes)
+  async function convertLogoToEscPos(logoUrl) {
+    if (!logoUrl || (!logoUrl.startsWith('http') && !logoUrl.startsWith('data:image'))) {
+      return null;
+    }
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const printerWidth = 384; // Lebar standar kertas 58mm (48 bytes)
+          const targetSize = 128;   // Ukuran logo proporsional & tajam di struk
+          const canvas = document.createElement('canvas');
+          canvas.width = printerWidth;
+          canvas.height = targetSize;
+          const ctx = canvas.getContext('2d');
+
+          // Latar belakang putih polos
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Gambar logo rata tengah dengan proporsi asli
+          const scale = Math.min(targetSize / img.width, targetSize / img.height);
+          const drawW = Math.round(img.width * scale);
+          const drawH = Math.round(img.height * scale);
+          const offsetX = Math.floor((printerWidth - drawW) / 2);
+          const offsetY = Math.floor((targetSize - drawH) / 2);
+          ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+
+          const imageData = ctx.getImageData(0, 0, printerWidth, targetSize).data;
+          const bytesPerRow = printerWidth / 8; // 48 byte
+          const rasterData = new Uint8Array(bytesPerRow * targetSize);
+
+          for (let y = 0; y < targetSize; y++) {
+            for (let x = 0; x < printerWidth; x++) {
+              const idx = (y * printerWidth + x) * 4;
+              const r = imageData[idx];
+              const g = imageData[idx + 1];
+              const b = imageData[idx + 2];
+              const a = imageData[idx + 3];
+              // Piksel gelap (bukan transparan) diubah menjadi titik hitam
+              const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+              if (a > 128 && luminance < 160) {
+                const byteIndex = y * bytesPerRow + (x >> 3);
+                rasterData[byteIndex] |= (0x80 >> (x & 7));
+              }
+            }
+          }
+
+          // Header perintah ESC/POS GS v 0 (m=0, xL, xH, yL, yH)
+          const header = new Uint8Array([
+            0x1D, 0x76, 0x30, 0x00,
+            bytesPerRow & 0xFF, (bytesPerRow >> 8) & 0xFF,
+            targetSize & 0xFF, (targetSize >> 8) & 0xFF
+          ]);
+
+          const combined = new Uint8Array(header.length + rasterData.length + 1);
+          combined.set(header, 0);
+          combined.set(rasterData, header.length);
+          combined[combined.length - 1] = 0x0A; // Line feed setelah logo
+          resolve(combined);
+        } catch (_) {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = logoUrl;
+    });
+  }
+
+  async function buildEscPosReceipt(tx) {
     const s = state.storeSettings;
     const encoder = new TextEncoder();
     const parts = [];
@@ -2097,11 +2296,18 @@
     // Selalu gunakan Align Left (ESC a 0) agar tidak geser ke kanan di printer EPPOS/RPP02
     pushBytes([0x1B, 0x61, 0x00]);
 
-    // Header rata tengah manual
+    // Cetak gambar logo di bagian paling atas jika tersedia
+    const logoBytes = await convertLogoToEscPos(s.logo_url);
+    if (logoBytes) {
+      parts.push(logoBytes);
+    }
+
+    // Header rata tengah manual (Nama Toko + IG/WA dari Pengaturan Alamat)
     pushBytes([0x1B, 0x45, 0x01]);
     push(centerReceiptText(s.nama_toko || 'SweetBite', 30));
     pushBytes([0x1B, 0x45, 0x00]);
-    if (s.alamat) push(centerReceiptText(s.alamat, 30));
+    const contactLine = getReceiptContactLine();
+    if (contactLine) push(centerReceiptText(contactLine, 30));
     push('------------------------------\n');
 
     // Info Nota
@@ -2186,7 +2392,7 @@
         btCharacteristic = foundChar;
       }
 
-      const data = buildEscPosReceipt(currentReceiptTx);
+      const data = await buildEscPosReceipt(currentReceiptTx);
       const chunkSize = 20;
       for (let i = 0; i < data.length; i += chunkSize) {
         const chunk = data.slice(i, i + chunkSize);
@@ -2207,10 +2413,13 @@
   // PENGATURAN
   window.populateSettingsForm = () => {
     const s = state.storeSettings;
+    const parsed = parseReceiptContactFromAddress(s.alamat);
     document.getElementById('set-logo-url').value = s.logo_url || '🍰';
     document.getElementById('set-store-name').value = s.nama_toko || '';
     document.getElementById('set-store-tagline').value = s.tagline || '';
     document.getElementById('set-store-address').value = s.alamat || '';
+    document.getElementById('set-store-ig').value = s.ig || parsed.ig || '';
+    document.getElementById('set-store-wa').value = s.wa || parsed.wa || '';
     document.getElementById('set-store-footer').value = s.footer_struk || '';
     document.getElementById('settings-logo-preview').innerHTML = renderLogoContent(s.logo_url);
     applySubscriptionUI();
@@ -2236,16 +2445,24 @@
   window.saveStoreSettings = async (e) => {
     e.preventDefault();
     if (blockIfReadOnly()) return;
+    const igVal = document.getElementById('set-store-ig').value.trim();
+    const waVal = document.getElementById('set-store-wa').value.trim();
+    let alamatVal = document.getElementById('set-store-address').value.trim();
+    const contactParts = [];
+    if (igVal) contactParts.push(`IG: ${igVal}`);
+    if (waVal) contactParts.push(`WA: ${waVal}`);
+    if (contactParts.length > 0) alamatVal = contactParts.join(' • ');
+
     const payload = {
       logo_url: document.getElementById('set-logo-url').value.trim() || '🍰',
       nama_toko: document.getElementById('set-store-name').value.trim(),
       tagline: document.getElementById('set-store-tagline').value.trim(),
-      alamat: document.getElementById('set-store-address').value.trim(),
+      alamat: alamatVal,
       footer_struk: document.getElementById('set-store-footer').value.trim()
     };
     try {
       if (IS_PREVIEW) {
-        Object.assign(state.storeSettings, payload);
+        Object.assign(state.storeSettings, { ...payload, ig: igVal, wa: waVal });
       } else {
         if (state.storeSettings?.id && state.storeSettings.id !== 'default') {
           const { error } = await supabase.from('store_settings').update(payload).eq('id', state.storeSettings.id);
@@ -2255,10 +2472,10 @@
           if (error) throw error;
           state.storeSettings = data;
         }
-        Object.assign(state.storeSettings, payload);
+        Object.assign(state.storeSettings, { ...payload, ig: igVal, wa: waVal });
       }
       applyStoreBranding();
-      showToast('Pengaturan toko berhasil disimpan!');
+      showToast('Pengaturan toko & struk berhasil disimpan!');
     } catch (err) {
       showToast('Gagal menyimpan pengaturan: ' + err.message, 'error');
     }
@@ -2297,11 +2514,11 @@
 
   window.exportReportsCSV = () => {
     const map = {};
-    state.transactions.forEach(tx => (tx.items || []).forEach(it => {
+    getFilteredReportTransactions().forEach(tx => (tx.items || []).forEach(it => {
       map[it.nama_produk] = (map[it.nama_produk] || 0) + Number(it.qty || 0);
     }));
     const rows = Object.entries(map).sort((a, b) => b[1] - a[1]);
-    downloadFile(`backup_laporan_${new Date().toISOString().slice(0, 10)}.csv`, [['Menu Dessert', 'Jumlah Terjual'], ...rows].map(r => r.map(escapeCSV).join(',')).join('\n'), 'text/csv;charset=utf-8;');
+    downloadFile(`backup_laporan_${reportPeriod}_${new Date().toISOString().slice(0, 10)}.csv`, [['Menu Dessert', 'Jumlah Terjual'], ...rows].map(r => r.map(escapeCSV).join(',')).join('\n'), 'text/csv;charset=utf-8;');
     showToast('Backup laporan penjualan berhasil diunduh.');
   };
 
